@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <header class="topbar">
@@ -30,7 +30,10 @@
     <aside class="cart">
       <div class="cart-head">
         <h2>Bestellung</h2>
-        <button class="btn ghost small" id="clearCart">Leeren</button>
+        <div class="cart-head-btns">
+          <button class="btn ghost small" id="withdrawBtn">Entnahme</button>
+          <button class="btn ghost small" id="clearCart">Leeren</button>
+        </div>
       </div>
       <ul class="cart-list" id="cartList"></ul>
       <div class="cart-foot">
@@ -60,6 +63,8 @@
           <div class="hours" id="hourChart"></div>
           <h3 class="mt">Letzte Verkäufe</h3>
           <ul class="sales-list" id="salesList"></ul>
+          <h3 class="mt">Entnahmen aus der Kasse</h3>
+          <ul class="sales-list" id="withdrawList"></ul>
         </section>
       </div>
     </div>
@@ -72,7 +77,8 @@
         <button class="btn" id="addProduct">+ Neues Produkt</button>
         <span class="spacer"></span>
         <button class="btn ghost small" id="exportBackup">Backup speichern</button>
-        <label class="btn ghost small file">Backup laden<input type="file" id="importBackup" accept="application/json,.json" hidden></label>
+        <button class="btn ghost small" id="importText">Backup aus Text laden</button>
+        <label class="btn ghost small file">Backup-Datei laden<input type="file" id="importBackup" accept="application/json,.json" hidden></label>
         <button class="btn ghost small danger" id="resetProducts">Standard-Produkte</button>
       </div>
       <p class="hint">Änderungen werden sofort gespeichert. Option ohne Preis = Grundpreis des Produkts.</p>
@@ -90,6 +96,7 @@
       <div class="pay-total" id="payTotal"></div>
       <p class="label">Gegeben – Tippen bucht sofort:</p>
       <div class="quick-given" id="quickGiven"></div>
+      <button class="btn card-pay" id="cardPay">💳 Kartenzahlung (SumUp)</button>
       <div class="pay-custom">
         <div class="numpad-display" id="givenDisplay">0,00 €</div>
         <div class="numpad" id="givenPad"></div>
@@ -101,7 +108,7 @@
 
   <div class="modal" id="doneModal" hidden>
     <div class="sheet done">
-      <p class="label">Rückgeld</p>
+      <p class="label" id="changeLabel">Rückgeld</p>
       <div class="change-big" id="changeBig"></div>
       <p class="done-sub" id="doneSub"></p>
       <div class="done-actions">
@@ -118,6 +125,7 @@
         <button class="btn ghost small" data-close>✕</button>
       </div>
       <div class="numpad-display" id="amountDisplay">0,00 €</div>
+      <input type="text" id="amountNote" class="note-input" placeholder="Grund / Notiz (optional)" hidden>
       <div class="numpad" id="amountPad"></div>
       <button class="btn pay" id="amountOk">Hinzufügen</button>
     </div>
@@ -129,14 +137,16 @@
         <h2 id="textTitle">Export</h2>
         <button class="btn ghost small" data-close>✕</button>
       </div>
-      <p class="label">Dieses iPad kann keine Dateien speichern. Text kopieren und z. B. in Notizen oder eine Mail einfügen:</p>
+      <p class="label" id="textHint"></p>
       <textarea id="textArea" readonly></textarea>
       <button class="btn pay" id="copyText">Alles kopieren</button>
+      <button class="btn pay" id="loadText" hidden>Backup laden</button>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="version" id="version"></div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

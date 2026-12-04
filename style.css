@@ -280,3 +280,34 @@ select, input[type=text], input[type=number] {
 .pe .check > input { margin: 0 8px 0 0; }
 .opt small { margin-top: 2px; }
 #textArea { width: 100%; height: 300px; margin: 0 0 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+
+/* ---------- v1.1: kompaktes Raster (Karte so breit wie ihre Knöpfe) ---------- */
+.products { grid-template-columns: repeat(4, 1fr); grid-gap: 10px; gap: 10px; padding: 10px; grid-auto-flow: row dense; }
+.pcard { padding: 8px; border-top-width: 4px; }
+.pcard > * + * { margin-top: 6px; }
+.pcard-emoji { font-size: 18px; }
+.pcard-name { font-size: 15px; }
+.pcard-price { font-size: 13px; }
+.opt { min-height: 64px; font-size: 16px; }
+.opt.single { min-height: 64px; font-size: 16px; }
+.opt small { font-size: 12px; }
+.span-1 { grid-column: span 1; } .span-1 .opts { grid-template-columns: 1fr; }
+.span-2 { grid-column: span 2; } .span-2 .opts { grid-template-columns: repeat(2, 1fr); }
+.span-3 { grid-column: span 3; } .span-3 .opts { grid-template-columns: repeat(3, 1fr); }
+.span-4 { grid-column: span 4; } .span-4 .opts { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 860px) { .products { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 640px) {
+  .products { grid-template-columns: repeat(2, 1fr); }
+  .span-3, .span-4 { grid-column: span 2; }
+  .span-3 .opts, .span-4 .opts { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Entnahme, Kartenzahlung, Version */
+.cart-head-btns { display: flex; }
+.cart-head-btns > * + * { margin-left: 6px; }
+.btn.card-pay { width: 100%; margin-top: 10px; background: #2b5d9c; font-size: 20px; padding: 18px; }
+@media (min-width: 900px) and (orientation: landscape) { #payModal .card-pay { grid-column: 1; } }
+.note-input { width: 100%; margin-top: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 16px; }
+.kpi b small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.version { position: fixed; left: 10px; bottom: calc(3px + var(--safe-bottom)); font-size: 11px; color: var(--muted); opacity: .7; pointer-events: none; z-index: 1; }
+#textArea:not([readonly]) { -webkit-user-select: text; user-select: text; }

@@ -4,7 +4,8 @@
    Weihnachtsmarkt-Kasse – alles lokal im Browser (localStorage)
    ========================================================= */
 
-const LS = { products: 'kasse.products.v1', sales: 'kasse.sales.v1', cart: 'kasse.cart.v1', startCash: 'kasse.startCash.v1' };
+const APP_VERSION = '1.1.0';
+const LS = { products: 'kasse.products.v1', sales: 'kasse.sales.v1', cart: 'kasse.cart.v1', startCash: 'kasse.startCash.v1', withdrawals: 'kasse.withdrawals.v1' };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -42,12 +43,15 @@ const state = {
   sales: load(LS.sales, []),
   cart: load(LS.cart, []),
   startCash: load(LS.startCash, {}), // { 'YYYY-MM-DD': cents }
+  withdrawals: load(LS.withdrawals, []), // [{ id, ts, amount, note }]
 };
+const isCard = s => s.method === 'karte'; // alte Verkäufe ohne method = bar
 save(LS.products, state.products);
 
 const saveProducts = () => save(LS.products, state.products);
 const saveSales = () => save(LS.sales, state.sales);
 const saveCart = () => save(LS.cart, state.cart);
+const saveWithdrawals = () => save(LS.withdrawals, state.withdrawals);
 
 /* ---------------- Toast ---------------- */
 let toastTimer;
@@ -99,7 +103,9 @@ function renderGrid() {
       if (p.customPrice) buttons += `<button class="opt custom" data-custom="${p.id}">Freier<br>Preis</button>`;
     }
     const showPrice = opts.length && opts.every(o => o.price == null) ? fmt(p.price) : '';
-    return `<div class="pcard" style="--accent:${esc(p.color)}">
+    const n = (!opts.length && !p.customPrice) ? 1 : opts.length + (p.customPrice ? 1 : 0);
+    const span = Math.max(1, Math.min(4, n));
+    return `<div class="pcard span-${span}" style="--accent:${esc(p.color)}">
       <div class="pcard-head"><span class="pcard-emoji">${esc(p.emoji)}</span><span class="pcard-name">${esc(p.name)}</span><span class="pcard-price">${showPrice}</span></div>
       <div class="opts">${buttons}</div>
     </div>`;
@@ -203,8 +209,12 @@ function makeNumpad(padEl, displayEl, onChange) {
 /* ---------------- Freier Preis ---------------- */
 let amountCb = null;
 const amountPad = makeNumpad($('#amountPad'), $('#amountDisplay'));
-function openAmount(title, cb) {
+function openAmount(title, cb, opts) {
+  opts = opts || {};
   $('#amountTitle').textContent = title;
+  $('#amountOk').textContent = opts.okLabel || 'Hinzufügen';
+  $('#amountNote').hidden = !opts.note;
+  $('#amountNote').value = '';
   amountCb = cb; amountPad.reset();
   $('#amountModal').hidden = false;
 }
@@ -212,7 +222,16 @@ $('#amountOk').addEventListener('click', () => {
   const v = amountPad.value();
   if (v <= 0) { toast('Bitte Betrag eingeben'); return; }
   $('#amountModal').hidden = true;
-  amountCb && amountCb(v);
+  amountCb && amountCb(v, $('#amountNote').value.trim());
+});
+
+/* ---------------- Entnahme aus der Kasse ---------------- */
+$('#withdrawBtn').addEventListener('click', () => {
+  openAmount('💸 Entnahme aus Kasse', (cents, note) => {
+    state.withdrawals.push({ id: uid(), ts: Date.now(), amount: cents, note: note || '' });
+    saveWithdrawals();
+    toast(`Entnahme ${fmt(cents)} gebucht`);
+  }, { note: true, okLabel: 'Entnahme buchen' });
 });
 
 /* ---------------- Kassieren ---------------- */
@@ -249,6 +268,7 @@ $('#quickGiven').addEventListener('click', e => {
   const b = e.target.closest('[data-given]');
   if (b) completeSale(+b.dataset.given);
 });
+$('#cardPay').addEventListener('click', () => completeSale(cartTotal(), 'karte'));
 $('#givenOk').addEventListener('click', () => {
   const v = givenPad.value() || cartTotal();
   if (v < cartTotal()) { toast('Gegebener Betrag zu klein'); return; }
@@ -256,10 +276,11 @@ $('#givenOk').addEventListener('click', () => {
 });
 
 let lastSaleId = null;
-function completeSale(given) {
+function completeSale(given, method) {
+  method = method || 'bar';
   const total = cartTotal();
   const sale = {
-    id: uid(), ts: Date.now(), total, given,
+    id: uid(), ts: Date.now(), total, given, method,
     items: state.cart.map(i => ({ productId: i.productId, name: i.name, option: i.option, price: i.price, qty: i.qty })),
   };
   state.sales.push(sale);
@@ -268,8 +289,15 @@ function completeSale(given) {
   state.cart = []; saveCart();
   renderCart(); renderGrid();
   $('#payModal').hidden = true;
-  $('#changeBig').textContent = fmt(given - total);
-  $('#doneSub').textContent = `Summe ${fmt(total)} · gegeben ${fmt(given)}`;
+  if (method === 'karte') {
+    $('#changeLabel').textContent = 'Kartenzahlung';
+    $('#changeBig').textContent = '💳 ' + fmt(total);
+    $('#doneSub').textContent = 'Bezahlt mit Karte (SumUp) – kein Rückgeld';
+  } else {
+    $('#changeLabel').textContent = 'Rückgeld';
+    $('#changeBig').textContent = fmt(given - total);
+    $('#doneSub').textContent = `Summe ${fmt(total)} · gegeben ${fmt(given)}`;
+  }
   $('#doneModal').hidden = false;
 }
 
@@ -301,7 +329,7 @@ document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e =
    TAGESÜBERSICHT
    ========================================================= */
 function salesDays() {
-  const days = new Set(state.sales.map(s => dayKey(s.ts)));
+  const days = new Set(state.sales.map(s => dayKey(s.ts)).concat(state.withdrawals.map(w => dayKey(w.ts))));
   days.add(dayKey(Date.now()));
   return [...days].sort().reverse();
 }
@@ -319,6 +347,10 @@ function renderStats() {
 
   const sales = state.sales.filter(s => day === 'all' || dayKey(s.ts) === day);
   const revenue = sales.reduce((s, x) => s + x.total, 0);
+  const cardRev = sales.filter(isCard).reduce((s, x) => s + x.total, 0);
+  const cashRev = revenue - cardRev;
+  const withdrawals = state.withdrawals.filter(w => day === 'all' || dayKey(w.ts) === day);
+  const wSum = withdrawals.reduce((s, w) => s + w.amount, 0);
   const items = sales.reduce((s, x) => s + x.items.reduce((a, i) => a + i.qty, 0), 0);
   const start = day === 'all' ? 0 : (state.startCash[day] || 0);
   $('#startCash').value = day === 'all' ? '' : centsToInput(state.startCash[day] == null ? null : state.startCash[day]);
@@ -326,10 +358,13 @@ function renderStats() {
 
   $('#kpis').innerHTML = `
     <div class="kpi main"><span>Umsatz</span><b>${fmt(revenue)}</b></div>
-    <div class="kpi"><span>Verkäufe</span><b>${sales.length}</b></div>
+    <div class="kpi"><span>💶 davon Bar</span><b>${fmt(cashRev)}</b></div>
+    <div class="kpi"><span>💳 davon Karte</span><b>${fmt(cardRev)}</b></div>
+    <div class="kpi"><span>Verkäufe (Bar / Karte)</span><b>${sales.length} <small>(${sales.length - sales.filter(isCard).length} / ${sales.filter(isCard).length})</small></b></div>
     <div class="kpi"><span>Artikel</span><b>${items}</b></div>
     <div class="kpi"><span>Ø Bon</span><b>${fmt(sales.length ? Math.round(revenue / sales.length) : 0)}</b></div>
-    ${day !== 'all' ? `<div class="kpi"><span>Soll in der Kasse</span><b>${fmt(start + revenue)}</b></div>` : ''}`;
+    <div class="kpi"><span>💸 Entnahmen</span><b>${fmt(wSum)}</b></div>
+    ${day !== 'all' ? `<div class="kpi main"><span>Soll in der Kasse (Bar)</span><b>${fmt(start + cashRev - wSum)}</b></div>` : ''}`;
 
   // Gruppiert nach Produkt + Option
   const groups = new Map();
@@ -362,7 +397,7 @@ function renderStats() {
   const max = Math.max(...byHour, 1);
   let html = '';
   for (let h = first; h <= last; h++) {
-    html += `<div class="hour"><span class="val">${byHour[h] ? Math.round(byHour[h] / 100) + '€' : ''}</span><div class="bar" style="height:${(byHour[h] / max) * 100}%"></div><small>${h}</small></div>`;
+    html += `<div class="hour"><span class="val">${byHour[h] ? Math.round(byHour[h] / 100) + '€' : ''}</span><div class="bar" style="height:${Math.max(0, byHour[h] / max) * 100}%"></div><small>${h}</small></div>`;
   }
   $('#hourChart').innerHTML = html;
 
@@ -372,8 +407,15 @@ function renderStats() {
     const t = new Date(s.ts);
     const time = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
     const desc = s.items.map(i => `${i.qty}× ${i.name}${i.option ? ' ' + i.option : ''}`).join(', ');
-    return `<li><span class="time">${time}</span><span class="desc">${esc(desc)}</span><span class="amt">${fmt(s.total)}</span><button data-del-sale="${s.id}" aria-label="Stornieren">✕</button></li>`;
+    return `<li><span class="time">${time}</span><span class="desc">${esc(desc)}</span><span class="amt">${isCard(s) ? '💳 ' : ''}${fmt(s.total)}</span><button data-del-sale="${s.id}" aria-label="Stornieren">✕</button></li>`;
   }).join('') : '<li class="empty">–</li>';
+
+  // Entnahmen
+  $('#withdrawList').innerHTML = withdrawals.length ? [...withdrawals].sort((a, b) => b.ts - a.ts).map(w => {
+    const t = new Date(w.ts);
+    const time = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    return `<li><span class="time">${day === 'all' ? dayKey(w.ts).slice(5).split('-').reverse().join('.') + ' ' : ''}${time}</span><span class="desc">${esc(w.note || 'Entnahme')}</span><span class="amt">−${fmt(w.amount)}</span><button data-del-w="${w.id}" aria-label="Löschen">✕</button></li>`;
+  }).join('') : '<li class="empty">Keine Entnahmen</li>';
 }
 
 $('#statsDay').addEventListener('change', renderStats);
@@ -395,17 +437,31 @@ $('#salesList').addEventListener('click', e => {
   toast('Verkauf storniert');
 });
 
+$('#withdrawList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del-w]');
+  if (!b) return;
+  const w = state.withdrawals.find(x => x.id === b.dataset.delW);
+  if (!w || !confirm(`Entnahme über ${fmt(w.amount)} löschen?`)) return;
+  state.withdrawals = state.withdrawals.filter(x => x.id !== w.id);
+  saveWithdrawals(); renderStats();
+});
+
 $('#exportCsv').addEventListener('click', () => {
   const day = $('#statsDay').value;
   const sales = state.sales.filter(s => day === 'all' || dayKey(s.ts) === day);
-  const lines = [['Datum', 'Uhrzeit', 'Bon', 'Produkt', 'Option', 'Menge', 'Einzelpreis', 'Summe'].join(';')];
+  const lines = [['Datum', 'Uhrzeit', 'Bon', 'Zahlart', 'Produkt', 'Option', 'Menge', 'Einzelpreis', 'Summe'].join(';')];
   for (const s of sales) {
     const d = new Date(s.ts);
     for (const i of s.items) {
-      lines.push([dayKey(s.ts), d.toLocaleTimeString('de-DE'), s.id, i.name, i.option, i.qty,
+      lines.push([dayKey(s.ts), d.toLocaleTimeString('de-DE'), s.id, isCard(s) ? 'Karte' : 'Bar', i.name, i.option, i.qty,
         (i.price / 100).toFixed(2).replace('.', ','), (i.price * i.qty / 100).toFixed(2).replace('.', ',')]
         .map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
     }
+  }
+  for (const w of state.withdrawals.filter(x => day === 'all' || dayKey(x.ts) === day)) {
+    const amt = (-w.amount / 100).toFixed(2).replace('.', ',');
+    lines.push([dayKey(w.ts), new Date(w.ts).toLocaleTimeString('de-DE'), w.id, 'Bar', 'Entnahme', w.note || '', 1, amt, amt]
+      .map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
   }
   download(`kasse-${day}.csv`, '﻿' + lines.join('\n'), 'text/csv');
 });
@@ -424,9 +480,28 @@ const OLD_IOS = /(iPad|iPhone|iPod).*OS (\d+)_/.test(navigator.userAgent) && +Re
 
 function showText(filename, content) {
   $('#textTitle').textContent = filename;
+  $('#textHint').textContent = 'Dieses iPad kann keine Dateien speichern. Text kopieren und z. B. in Notizen oder eine Mail einfügen:';
+  $('#textArea').readOnly = true;
   $('#textArea').value = content.replace(/^\ufeff/, '');
+  $('#copyText').hidden = false; $('#loadText').hidden = true;
   $('#textModal').hidden = false;
 }
+$('#importText').addEventListener('click', () => {
+  $('#textTitle').textContent = 'Backup aus Text laden';
+  $('#textHint').textContent = 'Gespeicherten Backup-Text (beginnt mit { ) hier einfügen:';
+  $('#textArea').readOnly = false;
+  $('#textArea').value = '';
+  $('#copyText').hidden = true; $('#loadText').hidden = false;
+  $('#textModal').hidden = false;
+  $('#textArea').focus();
+});
+$('#loadText').addEventListener('click', () => {
+  try {
+    const txt = $('#textArea').value.trim();
+    const data = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    if (importData(data)) $('#textModal').hidden = true;
+  } catch (err) { alert('Text konnte nicht gelesen werden: ' + err.message); }
+});
 $('#copyText').addEventListener('click', () => {
   const ta = $('#textArea');
   ta.focus(); ta.setSelectionRange(0, ta.value.length);
@@ -532,7 +607,7 @@ $('#resetProducts').addEventListener('click', () => {
 });
 
 $('#exportBackup').addEventListener('click', () => {
-  const data = { version: 1, exported: new Date().toISOString(), products: state.products, sales: state.sales, startCash: state.startCash };
+  const data = { version: 2, app: APP_VERSION, exported: new Date().toISOString(), products: state.products, sales: state.sales, startCash: state.startCash, withdrawals: state.withdrawals };
   download(`kasse-backup-${dayKey(Date.now())}.json`, JSON.stringify(data, null, 2), 'application/json');
 });
 
@@ -541,22 +616,47 @@ $('#importBackup').addEventListener('change', async e => {
   e.target.value = '';
   if (!file) return;
   try {
-    const data = JSON.parse(await readFileText(file));
-    if (!Array.isArray(data.products)) throw new Error('kein Backup');
-    const mode = confirm('Backup laden: OK = Verkäufe zusammenführen, Abbrechen = nur Produkte übernehmen');
-    state.products = data.products; saveProducts();
-    if (mode && Array.isArray(data.sales)) {
-      const ids = new Set(state.sales.map(s => s.id));
-      state.sales.push(...data.sales.filter(s => !ids.has(s.id)));
-      state.sales.sort((a, b) => a.ts - b.ts);
-      saveSales();
-      Object.assign(state.startCash, data.startCash || {}); save(LS.startCash, state.startCash);
-    }
-    renderEditor(); toast('Backup geladen ✓');
+    importData(JSON.parse(await readFileText(file)));
   } catch (err) { alert('Datei konnte nicht gelesen werden: ' + err.message); }
 });
 
+// Liest Backups aller Versionen (v1 ohne Entnahmen/Zahlart, v2 mit)
+function importData(data) {
+  if (!data || !Array.isArray(data.products)) throw new Error('kein gültiges Backup (Produkte fehlen)');
+  const products = data.products.filter(p => p && p.name).map(p => ({
+    id: p.id || uid(), name: String(p.name), emoji: p.emoji || '⭐', color: p.color || '#e6b450',
+    price: typeof p.price === 'number' ? p.price : 0, customPrice: !!p.customPrice,
+    options: (Array.isArray(p.options) ? p.options : []).filter(o => o && o.name != null)
+      .map(o => ({ id: o.id || uid(), name: String(o.name), price: typeof o.price === 'number' ? o.price : null })),
+  }));
+  const nSales = Array.isArray(data.sales) ? data.sales.length : 0;
+  const nW = Array.isArray(data.withdrawals) ? data.withdrawals.length : 0;
+  const merge = confirm(`Backup enthält ${products.length} Produkte, ${nSales} Verkäufe, ${nW} Entnahmen.\n\nOK = Produkte übernehmen UND Verkäufe/Entnahmen hinzufügen (doppelte werden übersprungen)\nAbbrechen = nur Produkte übernehmen`);
+  state.products = products; saveProducts();
+  let added = 0;
+  if (merge) {
+    if (nSales) {
+      const ids = new Set(state.sales.map(s => s.id));
+      const fresh = data.sales.filter(s => s && s.id && !ids.has(s.id) && Array.isArray(s.items));
+      added = fresh.length;
+      state.sales.push(...fresh);
+      state.sales.sort((a, b) => a.ts - b.ts);
+      saveSales();
+    }
+    if (nW) {
+      const ids = new Set(state.withdrawals.map(w => w.id));
+      state.withdrawals.push(...data.withdrawals.filter(w => w && w.id && !ids.has(w.id)));
+      saveWithdrawals();
+    }
+    Object.assign(state.startCash, data.startCash || {}); save(LS.startCash, state.startCash);
+  }
+  renderEditor(); renderGrid();
+  toast(merge ? `Backup geladen ✓ (${added} Verkäufe neu)` : 'Produkte geladen ✓');
+  return true;
+}
+
 /* ---------------- Start ---------------- */
+$('#version').textContent = 'Version ' + APP_VERSION;
 renderGrid();
 renderCart();
 

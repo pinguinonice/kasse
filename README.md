@@ -10,6 +10,8 @@ Läuft komplett im Browser, funktioniert offline, alle Daten bleiben lokal auf d
 - **Kassieren:** „Passend“ oder Schein antippen (10 €, 20 €, …) → Verkauf ist gebucht und das Rückgeld wird groß angezeigt. „Rückgängig“ holt die Bestellung zurück.
 - **Tagesübersicht:** Umsatz, Anzahl Verkäufe, Stückzahlen je Produkt/Option, Umsatz pro Stunde, Kassensoll (inkl. Wechselgeld), einzelne Verkäufe stornieren, CSV-Export.
 - **Produkte:** Anlegen, umbenennen, Preise/Optionen ändern, sortieren, löschen. Optionen können einen eigenen Preis haben (leer = Grundpreis).
+- **Kartenzahlung (SumUp):** Im Kassieren-Dialog – wird in der Statistik getrennt gezählt (Bar / Karte).
+- **Entnahme:** Geld aus der Kasse nehmen (mit Notiz), wird beim Kassensoll abgezogen.
 - **Backup:** Produkte + Verkäufe als JSON sichern/laden (z. B. vor dem Löschen der Browserdaten).
 
 ## Als GitHub Page veröffentlichen
